@@ -12,6 +12,8 @@
 # 
 # NumPy for numerical calculations, pandas for the dataset, CVXPY for convex optimization, Matplotlib for visualization, SciPy for the convex hull.
 
+# %pip install numpy pandas cvxpy matplotlib scipy
+
 
 import cvxpy as cp
 import matplotlib.pyplot as plt
@@ -19,14 +21,13 @@ import numpy as np
 import pandas as pd
 from scipy.spatial import ConvexHull
 
-
 # **2.1 Dataset and Demand Estimation**
 # 
-# We use product `watches7` from the *Retail Price Optimization* dataset (Kaggle) and fit a linear demand $d(p)=a-bp$ by least squares. The plot tests the convexity of the dataset using `scipy.spatial.ConvexHull` **Convex Hull**. 
+# We use product `watches7` from the *Retail Price Optimization* dataset (Kaggle).
 # 
-# The red polygon is the convex hull of the observed points (the smallest convex set containing all points). The raw dataset is non-convex, which is why we fit a convex hull curve to the data and get a clean convex optimization model.
-
-
+# The observed data points form a discrete non-convex set. We use a Convex Hull algorithm to construct the smallest convex set containing all observed points.
+# 
+# Separately, we estimate a linear demand function using least-squares fitting. The resulting revenue function is concave, allowing the pricing problem to be formulated as a convex optimization problem.
 
 df = pd.read_csv("data/retail_price.csv")       
 d = df[df["product_id"] == "watches7"]
@@ -40,8 +41,15 @@ print(f"d(p) = {a:.3f} - {b:.4f} p   (R^2 = {np.corrcoef(P, Q)[0,1]**2:.2f})")
 plt.figure(figsize=(6, 4))
 pts = np.column_stack([P, Q])
 hull = ConvexHull(pts)
-for s in hull.simplices:
-    plt.plot(pts[s, 0], pts[s, 1], color="crimson", label="Convex hull" if s[0] == 0 else None)
+print(f"Number of unique points: {len(np.unique(pts, axis=0))}")
+print(f"Number of convex hull vertices: {len(hull.vertices)}")
+print(f"Convex hull area: {hull.volume:.2f}") 
+
+
+
+for i, s in enumerate(hull.simplices):
+    plt.plot(pts[s, 0], pts[s, 1], color="crimson", label="Convex hull" if i == 0 else None)
+
 plt.scatter(P, Q, color="black", label="Data")
 plt.plot(P, a - b*P, color="teal", label="Fitted demand")
 plt.xlabel("Price"); plt.ylabel("Quantity sold"); plt.title("Data, convex hull (red) and fitted demand")
@@ -140,7 +148,16 @@ revenue_nc = a*p_nc - b*cp.square(p_nc) + c*cp.power(p_nc, 3)
 constraints_nc = [p_nc >= P_MIN, p_nc <= P_MAX, demand_nc >= 0]
 problem_nc = cp.Problem(cp.Maximize(revenue_nc), constraints_nc)
 
+print(f"Minimum price: {P_MIN:.2f}")
+print(f"Maximum price: {P_MAX:.2f}")
+print(f"Minimum quantity: {a - b * P_MIN + c * P_MIN ** 2:.2f}")
+print("—" * 40)
+
 print(f"R'' changes sign at p = {b/(3*c):.1f}")             
+print(f"Second derivative of minimum price: {-2*b + 6*c*P_MIN:.4f}")
+print(f"Second derivative of maximum price: {-2*b + 6*c*P_MAX:.4f}")
+print("—" * 40)
+
 print("Is the modified problem DCP?", problem_nc.is_dcp())
 print("Revenue convex?", revenue_nc.is_convex())
 print("Revenue concave?", revenue_nc.is_concave())
